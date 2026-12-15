@@ -1,40 +1,36 @@
 name: Auto-merge low-risk PRs
 
+# All these events run from the default branch, so the pr-bot environment
+# gives the job its key. The schedule merges a pull request when the Copilot
+# review arrives after CI. Do not check out pull request code.
 on:
-  pull_request:
+  pull_request_target:
     types:
       - ready_for_review
       - labeled
       - unlabeled
-  pull_request_review:
-    types:
-      - submitted
   workflow_run:
     workflows:
       - "ci"
     types:
       - completed
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
 
-permissions:
-  actions: read
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   auto-merge:
-    if: >-
-      (
-        github.event_name != 'pull_request' ||
-        !github.event.pull_request.draft
-      ) &&
-      (
-        github.event_name != 'pull_request_review' ||
-        github.event.review.user.login == 'copilot-pull-request-reviewer[bot]'
-      )
-    uses: trade-tariff/trade-tariff-tools/.github/workflows/auto-merge-low-risk.yml@main
-    with:
-      label: low-risk
-      merge-method: rebase
-      required-workflow: ci.yml
-    secrets:
-      pr-bot-app-private-key: ${{ secrets.TRADE_TARIFF_PR_BOT_GITHUB_APP_PRIVATE_KEY }}
+    runs-on: ubuntu-latest
+    environment:
+      name: pr-bot
+      deployment: false
+    steps:
+      - uses: trade-tariff/trade-tariff-tools/.github/actions/auto-merge-pr-bot@main
+        with:
+          client-id: ${{ vars.TRADE_TARIFF_PR_BOT_GITHUB_CLIENT_ID }}
+          private-key: ${{ secrets.TRADE_TARIFF_PR_BOT_GITHUB_APP_PRIVATE_KEY }}
+          label: low-risk
+          merge-method: rebase
+          required-workflow: ci.yml
