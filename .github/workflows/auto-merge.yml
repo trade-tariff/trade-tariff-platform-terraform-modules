@@ -1,8 +1,9 @@
 name: Auto-merge low-risk PRs
 
-# All these events run from the default branch, so the pr-bot environment
-# gives the job its key. The schedule merges a pull request when the Copilot
-# review arrives after CI. Do not check out pull request code.
+# Only the pr-bot environment gives this job the key. Its branch policy
+# allows only the protected branches, so GitHub refuses a run from any
+# other branch. The schedule merges a pull request when the Copilot review
+# arrives after CI. Do not check out pull request code.
 on:
   pull_request_target:
     types:
@@ -15,7 +16,8 @@ on:
     types:
       - completed
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    # Every 15 minutes on weekdays, 07:07 to 18:52 UTC.
+    - cron: "7,22,37,52 7-18 * * 1-5"
   workflow_dispatch:
 
 permissions: {}
