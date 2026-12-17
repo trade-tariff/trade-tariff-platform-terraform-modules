@@ -446,3 +446,39 @@ run "metric_step_scaling_rejects_non_positive_step_adjustment" {
 
   expect_failures = [var.metric_step_scaling]
 }
+
+run "metric_step_scaling_rejects_null_step_adjustment" {
+  command = plan
+
+  variables {
+    metric_step_scaling = {
+      puma-backlog = {
+        namespace   = "TradeTariff/Puma"
+        metric_name = "BacklogMax"
+        statistic   = "Maximum"
+        dimensions  = {}
+        steps       = [{ threshold = 15, scaling_adjustment = null }]
+      }
+    }
+  }
+
+  expect_failures = [var.metric_step_scaling]
+}
+
+run "metric_step_scaling_rejects_null_step_threshold" {
+  command = plan
+
+  variables {
+    metric_step_scaling = {
+      puma-backlog = {
+        namespace   = "TradeTariff/Puma"
+        metric_name = "BacklogMax"
+        statistic   = "Maximum"
+        dimensions  = {}
+        steps       = [{ threshold = null, scaling_adjustment = 2 }]
+      }
+    }
+  }
+
+  expect_failures = [var.metric_step_scaling]
+}

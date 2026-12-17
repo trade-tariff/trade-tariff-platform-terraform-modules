@@ -242,7 +242,7 @@ EOT
   validation {
     condition = alltrue([
       for s in values(var.metric_step_scaling) : alltrue([
-        for a in(s.steps != null ? s.steps[*].scaling_adjustment : [s.scaling_adjustment]) : try(a >= 1 && floor(a) == a, true)
+        for a in(s.steps != null ? s.steps[*].scaling_adjustment : [s.scaling_adjustment]) : try(a >= 1 && floor(a) == a, false)
       ])
     ])
     error_message = "metric_step_scaling scaling_adjustment must be a whole number, 1 or more."
@@ -251,10 +251,12 @@ EOT
   validation {
     condition = alltrue([
       for s in values(var.metric_step_scaling) : s.steps == null || try(length(s.steps) >= 1 && alltrue([
+        for st in s.steps : st.threshold != null
+        ]) && alltrue([
         for i in range(1, length(s.steps)) : s.steps[i].threshold > s.steps[i - 1].threshold
       ]), false)
     ])
-    error_message = "metric_step_scaling steps must have 1 or more entries, in ascending threshold order with no two thresholds the same."
+    error_message = "metric_step_scaling steps must have 1 or more entries, each with a threshold, in ascending threshold order with no two thresholds the same."
   }
 
   validation {
