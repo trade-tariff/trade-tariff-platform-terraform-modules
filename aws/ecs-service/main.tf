@@ -194,9 +194,14 @@ resource "aws_appautoscaling_policy" "metric_step_scale_out" {
     cooldown                = each.value.cooldown
     metric_aggregation_type = each.value.statistic
 
-    step_adjustment {
-      metric_interval_lower_bound = 0
-      scaling_adjustment          = each.value.scaling_adjustment
+    # Bounds are relative to the alarm threshold, which is the first step.
+    dynamic "step_adjustment" {
+      for_each = each.value.steps
+      content {
+        metric_interval_lower_bound = step_adjustment.value.threshold - each.value.steps[0].threshold
+        metric_interval_upper_bound = step_adjustment.key < length(each.value.steps) - 1 ? each.value.steps[step_adjustment.key + 1].threshold - each.value.steps[0].threshold : null
+        scaling_adjustment          = step_adjustment.value.scaling_adjustment
+      }
     }
   }
 
@@ -206,15 +211,18 @@ resource "aws_appautoscaling_policy" "metric_step_scale_out" {
 resource "aws_cloudwatch_metric_alarm" "metric_step_scale_out" {
   for_each = local.metric_step_scaling
 
-  alarm_name        = "ecs-metric-${each.key}-step-scale-out-${var.service_name}"
-  alarm_description = "Adds ${each.value.scaling_adjustment} tasks to ${var.service_name} when ${each.value.namespace} ${each.value.metric_name} (${each.value.statistic}) is ${each.value.threshold} or more"
+  alarm_name = "ecs-metric-${each.key}-step-scale-out-${var.service_name}"
+  alarm_description = (length(each.value.steps) == 1
+    ? "Adds ${each.value.steps[0].scaling_adjustment} tasks to ${var.service_name} when ${each.value.namespace} ${each.value.metric_name} (${each.value.statistic}) is ${each.value.steps[0].threshold} or more"
+    : "Adds tasks to ${var.service_name} when ${each.value.namespace} ${each.value.metric_name} (${each.value.statistic}) is high: ${join(", ", [for st in each.value.steps : "${st.scaling_adjustment} at ${st.threshold} or more"])}"
+  )
 
   namespace           = each.value.namespace
   metric_name         = each.value.metric_name
   statistic           = each.value.statistic
   period              = each.value.period
   evaluation_periods  = each.value.evaluation_periods
-  threshold           = each.value.threshold
+  threshold           = each.value.steps[0].threshold
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
 
