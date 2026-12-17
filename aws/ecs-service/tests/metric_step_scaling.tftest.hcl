@@ -325,3 +325,124 @@ run "alb_request_count_target_tracking_rejects_blank_resource_label" {
 
   expect_failures = [var.autoscaling_metrics]
 }
+
+run "metric_step_scaling_steps_make_one_alarm_and_one_policy" {
+  command = plan
+
+  variables {
+    metric_step_scaling = {
+      puma-backlog = {
+        namespace   = "TradeTariff/Puma"
+        metric_name = "BacklogMax"
+        statistic   = "Maximum"
+        dimensions  = { Environment = "test", Service = "backend-uk" }
+        steps = [
+          { threshold = 15, scaling_adjustment = 2 },
+          { threshold = 25, scaling_adjustment = 4 },
+        ]
+      }
+    }
+  }
+
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.metric_step_scale_out) == 1 && length(aws_appautoscaling_policy.metric_step_scale_out) == 1
+    error_message = "steps must make one alarm and one policy"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.metric_step_scale_out["puma-backlog"].threshold == 15
+    error_message = "alarm threshold must be the lowest step threshold"
+  }
+
+  assert {
+    condition = length([
+      for a in aws_appautoscaling_policy.metric_step_scale_out["puma-backlog"].step_scaling_policy_configuration[0].step_adjustment : a
+      if a.metric_interval_lower_bound == "0" && a.metric_interval_upper_bound == "10" && a.scaling_adjustment == 2
+    ]) == 1
+    error_message = "first step must cover 15 up to 25 and add 2 tasks"
+  }
+
+  assert {
+    condition = length([
+      for a in aws_appautoscaling_policy.metric_step_scale_out["puma-backlog"].step_scaling_policy_configuration[0].step_adjustment : a
+      if a.metric_interval_lower_bound == "10" && a.metric_interval_upper_bound == null && a.scaling_adjustment == 4
+    ]) == 1
+    error_message = "last step must cover 25 or more with no upper bound and add 4 tasks"
+  }
+}
+
+run "metric_step_scaling_rejects_steps_with_threshold" {
+  command = plan
+
+  variables {
+    metric_step_scaling = {
+      puma-backlog = {
+        namespace          = "TradeTariff/Puma"
+        metric_name        = "BacklogMax"
+        statistic          = "Maximum"
+        dimensions         = {}
+        threshold          = 15
+        scaling_adjustment = 2
+        steps              = [{ threshold = 25, scaling_adjustment = 4 }]
+      }
+    }
+  }
+
+  expect_failures = [var.metric_step_scaling]
+}
+
+run "metric_step_scaling_rejects_entry_without_threshold_or_steps" {
+  command = plan
+
+  variables {
+    metric_step_scaling = {
+      puma-backlog = {
+        namespace   = "TradeTariff/Puma"
+        metric_name = "BacklogMax"
+        statistic   = "Maximum"
+        dimensions  = {}
+      }
+    }
+  }
+
+  expect_failures = [var.metric_step_scaling]
+}
+
+run "metric_step_scaling_rejects_steps_out_of_order" {
+  command = plan
+
+  variables {
+    metric_step_scaling = {
+      puma-backlog = {
+        namespace   = "TradeTariff/Puma"
+        metric_name = "BacklogMax"
+        statistic   = "Maximum"
+        dimensions  = {}
+        steps = [
+          { threshold = 25, scaling_adjustment = 4 },
+          { threshold = 15, scaling_adjustment = 2 },
+        ]
+      }
+    }
+  }
+
+  expect_failures = [var.metric_step_scaling]
+}
+
+run "metric_step_scaling_rejects_non_positive_step_adjustment" {
+  command = plan
+
+  variables {
+    metric_step_scaling = {
+      puma-backlog = {
+        namespace   = "TradeTariff/Puma"
+        metric_name = "BacklogMax"
+        statistic   = "Maximum"
+        dimensions  = {}
+        steps       = [{ threshold = 15, scaling_adjustment = 0 }]
+      }
+    }
+  }
+
+  expect_failures = [var.metric_step_scaling]
+}

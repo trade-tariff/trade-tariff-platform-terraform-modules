@@ -208,14 +208,24 @@ the threshold. Target tracking still handles scale-in. Requires
 
 Use it for metrics that show queueing before CPU does, for example the Puma
 backlog with the `Maximum` statistic.
+
+To add more tasks when the metric is higher, set `steps` instead of
+`threshold` and `scaling_adjustment`. The entry then makes one alarm at the
+lowest step threshold and one policy with one step adjustment for each step.
+AWS uses the step that contains the metric value. List the steps in
+ascending threshold order.
 EOT
   type = map(object({
     namespace          = string
     metric_name        = string
     statistic          = string
     dimensions         = map(string)
-    threshold          = number
-    scaling_adjustment = number
+    threshold          = optional(number)
+    scaling_adjustment = optional(number)
+    steps = optional(list(object({
+      threshold          = number
+      scaling_adjustment = number
+    })))
     period             = optional(number, 60)
     evaluation_periods = optional(number, 1)
     cooldown           = optional(number, 180)
@@ -224,9 +234,27 @@ EOT
 
   validation {
     condition = alltrue([
-      for s in values(var.metric_step_scaling) : s.scaling_adjustment >= 1 && floor(s.scaling_adjustment) == s.scaling_adjustment
+      for s in values(var.metric_step_scaling) : s.steps != null ? s.threshold == null && s.scaling_adjustment == null : s.threshold != null && s.scaling_adjustment != null
+    ])
+    error_message = "Each metric_step_scaling entry must set either threshold and scaling_adjustment, or steps, but not both."
+  }
+
+  validation {
+    condition = alltrue([
+      for s in values(var.metric_step_scaling) : alltrue([
+        for a in(s.steps != null ? s.steps[*].scaling_adjustment : [s.scaling_adjustment]) : try(a >= 1 && floor(a) == a, true)
+      ])
     ])
     error_message = "metric_step_scaling scaling_adjustment must be a whole number, 1 or more."
+  }
+
+  validation {
+    condition = alltrue([
+      for s in values(var.metric_step_scaling) : s.steps == null || try(length(s.steps) >= 1 && alltrue([
+        for i in range(1, length(s.steps)) : s.steps[i].threshold > s.steps[i - 1].threshold
+      ]), false)
+    ])
+    error_message = "metric_step_scaling steps must have 1 or more entries, in ascending threshold order with no two thresholds the same."
   }
 
   validation {

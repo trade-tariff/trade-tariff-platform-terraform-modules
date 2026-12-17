@@ -192,7 +192,11 @@ locals {
 
   cpu_step_scaling_enabled = var.has_autoscaler && local.service_exists && var.cpu_step_scaling != null
 
-  metric_step_scaling = var.has_autoscaler && local.service_exists ? var.metric_step_scaling : {}
+  metric_step_scaling = {
+    for k, s in(var.has_autoscaler && local.service_exists ? var.metric_step_scaling : {}) : k => merge(s, {
+      steps = s.steps != null ? s.steps : [{ threshold = s.threshold, scaling_adjustment = s.scaling_adjustment }]
+    })
+  }
 
   ecs_capacity_loss_topic_arns = coalesce(var.ecs_capacity_loss_topic_arns, var.sns_topic_arns)
 
